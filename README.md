@@ -105,8 +105,33 @@ btnapp                            # read：按按鈕 → Interrupt : N，LED 顯
 ```
 沒有自動載入時先 `modprobe btnled`。
 
-### 測試結果
-<!-- TODO：補上實機 dmesg、/proc/interrupts、btnapp 輸出截圖與 LED 照片 -->
+### 測試結果：QEMU（已完成）
+QEMU 只模擬 PS 端，沒有 PL 硬體，因此可驗證 driver 載入、device tree 對應、裝置檔與 open / write / read 流程；按鈕中斷與 LED 需實機驗證。完整紀錄見 [`docs/qemu_driver_test.txt`](docs/qemu_driver_test.txt)。
+
+```
+btnled 43c00000.btnled_ip: btnled ready: /dev/btnled, base 0x43c00000, irq 43
+root@hw3_linux:~# ls -l /dev/btnled
+crw-rw-rw-    1 root     root       10,  58 Jan  1  1970 /dev/btnled
+root@hw3_linux:~# cat /proc/interrupts | grep btnled
+ 43:          0          0     GIC-0  61 Level     btnled
+root@hw3_linux:~# btnapp 0xFF ; echo $?
+0
+root@hw3_linux:~# btnapp
+Waiting for button... (Ctrl+C to quit)
+```
+
+| 項目 | 結果 | 說明 |
+|---|---|---|
+| app 格式 | `ELF 32-bit LSB executable, ARM` | 交叉編譯正確 |
+| driver 載入 | 開機自動載入，`probe()` 成功 | udev 依 device tree `compatible` 與 `MODULE_DEVICE_TABLE` 自動 modprobe |
+| 位址 | `base 0x43c00000` | 來自 device tree `reg` |
+| 中斷 | `GIC-0 61 Level`（Linux virq 43） | 與 Vivado（IRQ_F2P[0]）及 bare-metal（61）一致，level 觸發 |
+| 裝置檔 | `/dev/btnled`，char，major 10（misc），0666 | `misc_register` 自動建立，不需 `mknod` |
+| write | `btnapp 0xFF` 回傳 0 | `open()` + `write()` 成功 |
+| read | 停在 `Waiting for button...` | `read()` 正確阻塞等待中斷（QEMU 無按鈕） |
+
+### 測試結果：實機
+<!-- TODO：補上實機 btnapp 按鈕輸出、/proc/interrupts 次數增加、LED 照片或影片 -->
 
 ## 遇到的問題與解決方法
 

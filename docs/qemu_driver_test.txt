@@ -1,0 +1,30 @@
+tim@tim-VirtualBox:~/hw3_linux$ file /tmp/rfs/usr/bin/btnapp
+/tmp/rfs/usr/bin/btnapp: ELF 32-bit LSB executable, ARM, EABI5 version 1 (SYSV), dynamically linked, interpreter /lib/ld-linux-armhf.so.3, for GNU/Linux 3.2.0, stripped
+
+tim@tim-VirtualBox:~/hw3_linux$ petalinux-boot --qemu --kernel
+...
+Linux version 4.14.0-xilinx-v2018.3 (oe-user@oe-host) (gcc version 7.3.0 (GCC)) #3 SMP PREEMPT Wed Nov 25 09:10:34 UTC 2026
+OF: fdt: Machine model: xlnx,zynq-7000
+smp: Brought up 1 node, 2 CPUs
+...
+Freeing unused kernel memory: 14336K
+udevd[685]: starting version 3.2.2
+udevd[686]: starting eudev-3.2.2
+btnled: loading out-of-tree module taints kernel.
+btnled 43c00000.btnled_ip: btnled ready: /dev/btnled, base 0x43c00000, irq 43
+
+PetaLinux 2018.3 hw3_linux /dev/ttyPS0
+
+hw3_linux login: root
+Password:
+root@hw3_linux:~# dmesg | grep btnled
+btnled: loading out-of-tree module taints kernel.
+btnled 43c00000.btnled_ip: btnled ready: /dev/btnled, base 0x43c00000, irq 43
+root@hw3_linux:~# ls -l /dev/btnled
+crw-rw-rw-    1 root     root       10,  58 Jan  1  1970 /dev/btnled
+root@hw3_linux:~# cat /proc/interrupts | grep btnled
+ 43:          0          0     GIC-0  61 Level     btnled
+root@hw3_linux:~# btnapp 0xFF ; echo $?
+0
+root@hw3_linux:~# btnapp
+Waiting for button... (Ctrl+C to quit)
