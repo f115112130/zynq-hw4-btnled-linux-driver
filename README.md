@@ -1,0 +1,126 @@
+# HW4：把 HW2 的自製 IP 掛到 Linux — Driver Module
+
+> 學號：f115112130　姓名：蔡孟廷
+
+開發板：ego-xz7（Zynq-7000 xc7z020clg484-1）
+工具：Vivado 2018.3、PetaLinux 2018.3（Linux 4.14.0-xilinx-v2018.3）、Ubuntu 18.04.6
+
+## 作業要求
+- 把 HW2 的 RTL 版硬體（btnled_ip）掛到 Linux
+- 寫 **driver module** 並安裝
+- 使用者程式 `main()`：**開啟裝置檔 → 讀 / 寫**
+
+## 架構
+
+```
+ 使用者空間   btnapp (main)
+                │ open("/dev/btnled")
+                │ read()  ← 阻塞到按鈕中斷，回傳 "次數 按鈕值"
+                │ write() → 寫入數字到 LED
+ ───────────────┼──────────────────────────────── system call
+ Kernel         btnled.ko（platform driver + misc device）
+                │ probe：從 device tree 取得 reg / irq → ioremap → request_irq
+                │ ISR  ：讀 IRQ_STATUS → 讀 BTN → 寫 1 清除 → wake_up
+ ───────────────┼──────────────────────────────── AXI4-Lite (SoC bus)
+ PL             btnled_ip_0 @ 0x43C00000 ── irq ─► GIC SPI 61
+```
+
+### Device tree
+PetaLinux 從 hdf 自動產生（`components/plnx_workspace/device-tree/device-tree/pl.dtsi`）：
+```dts
+btnled_ip_0: btnled_ip@43c00000 {
+    compatible = "xlnx,btnled-ip-1.0";
+    interrupt-names = "irq";
+    interrupt-parent = <&intc>;
+    interrupts = <0 29 4>;          /* SPI 29 = GIC 61（IRQ_F2P[0]），4 = level high */
+    reg = <0x43c00000 0x10000>;
+};
+```
+[`device-tree/system-user.dtsi`](device-tree/system-user.dtsi) 覆寫 `compatible = "ego,btnled"`；driver 的 `of_match_table` 兩個名稱都支援。
+
+### 暫存器（與 HW2 相同）
+| Offset | 名稱 | 說明 |
+|---|---|---|
+| 0x00 | LED | RW，8 bit |
+| 0x04 | BTN | RO，5 bit（去彈跳後） |
+| 0x08 | IRQ_STATUS | 讀 / 寫 1 清除 |
+| 0x0C | IRQ_ENABLE | bit0 開中斷 |
+
+## 檔案
+| 檔案 | 說明 |
+|---|---|
+| [`driver/btnled.c`](driver/btnled.c) | Kernel module：platform driver，建立 `/dev/btnled`（misc device），中斷 + wait queue |
+| [`app/btnapp.c`](app/btnapp.c) | 使用者程式：`btnapp` 等按鈕；`btnapp 0xFF` 直接寫 LED |
+| [`device-tree/system-user.dtsi`](device-tree/system-user.dtsi) | 覆寫 btnled_ip_0 節點 |
+| [`scripts/add_to_petalinux.sh`](scripts/add_to_petalinux.sh) | 把以上檔案加進 HW3 的 PetaLinux 專案並 build |
+
+### Driver 重點（`btnled.c`）
+- `module_platform_driver` + `of_match_table`：kernel 依 device tree 的 `compatible` 自動配對，不用把位址寫死
+- `probe()`：`devm_ioremap_resource` 映射 0x43C00000、`platform_get_irq` 取得 Linux IRQ 編號、`devm_request_irq` 註冊 ISR、`misc_register` 自動產生 `/dev/btnled`（不需要 `mknod`），最後才寫 0x0C 開 IP 中斷
+- ISR：確認 IRQ_STATUS bit0 → 讀 BTN → **寫 1 到 0x08 清除**（level 觸發一定要清）→ 計數 +1 → `wake_up_interruptible`
+- `read()`：`wait_event_interruptible` 阻塞到新的中斷，回傳 `"次數 按鈕值\n"`；支援 `O_NONBLOCK`
+- `write()`：`kstrtouint` 解析十進位或 `0x` 十六進位，`iowrite32` 寫到 LED
+
+### App（`btnapp.c`）
+```c
+int fd = open("/dev/btnled", O_RDWR);
+read(fd, buf, ...);      // 等按鈕中斷
+write(fd, "5", 1);       // LED 顯示 5
+```
+
+## 建置步驟
+在 HW3 的 PetaLinux 專案（`~/hw3_linux`）中：
+```bash
+source ~/petalinux/2018.3/settings.sh
+cd ~/hw3_linux
+petalinux-create -t modules --name btnled --enable
+petalinux-create -t apps --template c --name btnapp --enable
+cp driver/btnled.c            project-spec/meta-user/recipes-modules/btnled/files/
+cp app/btnapp.c               project-spec/meta-user/recipes-apps/btnapp/files/
+cp device-tree/system-user.dtsi project-spec/meta-user/recipes-bsp/device-tree/files/
+petalinux-build
+petalinux-package --boot --fsbl images/linux/zynq_fsbl.elf \
+    --fpga images/linux/system.bit --u-boot --force
+```
+把新的 `BOOT.BIN`、`image.ub` 複製到 SD 卡。
+
+### 編譯結果
+```
+NOTE: Tasks Summary: Attempted 3098 tasks of which 2997 didn't need to be rerun and all succeeded.
+[INFO] successfully built project
+
+$ tar tzf images/linux/rootfs.tar.gz | grep -E "btnled|btnapp"
+./lib/modules/4.14.0-xilinx-v2018.3/extra/btnled.ko
+./usr/bin/btnapp
+```
+
+## 測試方法（實機）
+```sh
+dmesg | grep btnled               # btnled ready: /dev/btnled, base 0x43c00000, irq XX
+ls -l /dev/btnled                 # crw-rw-rw- ... /dev/btnled
+cat /proc/interrupts | grep btnled
+btnapp 0xFF                       # write：LED 全亮
+btnapp 0x00                       # write：LED 全暗
+btnapp                            # read：按按鈕 → Interrupt : N，LED 顯示 N
+```
+沒有自動載入時先 `modprobe btnled`。
+
+### 測試結果
+<!-- TODO：補上實機 dmesg、/proc/interrupts、btnapp 輸出截圖與 LED 照片 -->
+
+## 遇到的問題與解決方法
+
+| # | 問題 | 原因 | 解決方法 |
+|---|---|---|---|
+| 1 | bare-metal 程式不能直接放到 Linux 跑 | bare-metal 直接操作 GIC、暫存器；Linux 下這些歸 kernel 管 | 拆成 kernel driver（硬體存取、中斷）+ 使用者 app（open / read / write） |
+| 2 | 第一版 driver 是照 AXI GPIO 寫的（0x11C、0x120 等暫存器，兩組 reg），換成自製 IP 後不能用 | 自製 IP 的暫存器、位址、中斷都不同 | 依 HW2 暫存器表重寫；device tree 從兩組 `reg` 變一組 |
+| 3 | 參考 Xilinx Embedded Design Tutorial Example 12，版本是 2021.1 / Vitis / ZC702 | 與本環境 2018.3 / SDK 不同；範例沒有中斷 | 只沿用 `petalinux-create -t modules` 流程；改用 platform driver + device tree + misc device，並加上中斷 |
+| 4 | 不確定 device tree 節點名稱與中斷號 | — | build 後查 `pl.dtsi`：`btnled_ip_0`、`<0 29 4>`、`0x43c00000`，與 Vivado / bare-metal 的 GIC 61 一致（61 − 32 = 29） |
+| 5 | `/media/sf_vmshare` Permission denied | 使用者不在 `vboxsf` 群組 | 先用 `sudo cp`，再 `sudo chown -R tim:tim project-spec/`；長期解法 `sudo usermod -aG vboxsf tim` |
+| 6 | 加入 driver 後能否用 QEMU 測？ | QEMU 沒有 PL 硬體 | 只能驗證載入、`/dev/btnled`、write；按鈕中斷與 LED 必須實機測 |
+| 7 | 如何確認 driver 真的進了映像檔 | — | `tar tzf images/linux/rootfs.tar.gz \| grep btnled`；`dtc -I dtb -O dts images/linux/system.dtb \| grep -A3 btnled_ip@` |
+
+## 參考資料
+- Xilinx Embedded Design Tutorials 2021.1, Zynq-7000 Example 12: Device Driver Development（架構參考）
+- UG1144 PetaLinux Tools Reference Guide (v2018.3)
+- Linux kernel Documentation: driver-model/platform.rst、misc devices

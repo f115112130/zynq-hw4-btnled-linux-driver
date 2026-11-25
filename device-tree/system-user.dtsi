@@ -1,0 +1,12 @@
+/include/ "system-conf.dtsi"
+/ {
+};
+
+/* PetaLinux 會在 pl.dtsi 自動產生 btnled_ip_0 節點（reg = 0x43C00000）。
+ * 這裡只覆蓋 compatible，並確認中斷設定：
+ *   IRQ_F2P[0] = GIC 61 -> 61 - 32 = 29，4 = level high */
+&btnled_ip_0 {
+    compatible = "ego,btnled";
+    interrupt-parent = <&intc>;
+    interrupts = <0 29 4>;
+};
