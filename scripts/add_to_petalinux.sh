@@ -8,6 +8,9 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 PROJ=${1:-$HOME/hw3_linux}
 HDF_DIR=${2:-}          # 選填：新的 hdf 所在目錄，會先重新匯入硬體
 
+# settings.sh 會把第 1 個參數當成 PetaLinux 安裝路徑，
+# 所以 source 前先清空本腳本的參數（否則會把 ~/hw3_linux 當成安裝路徑）
+set --
 source ~/petalinux/2018.3/settings.sh
 cd "$PROJ"
 
