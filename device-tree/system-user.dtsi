@@ -2,11 +2,11 @@
 / {
 };
 
-/* PetaLinux 會在 pl.dtsi 自動產生 btnled_ip_0 節點（reg = 0x43C00000）。
- * 這裡只覆蓋 compatible，並確認中斷設定：
- *   IRQ_F2P[0] = GIC 61 -> 61 - 32 = 29，4 = level high */
+/* PetaLinux 會依 hdf 在 pl.dtsi 自動產生 btnled_ip_0 節點，
+ * reg（位址）與 interrupts（IRQ_F2P 第幾條）都由 Vivado 的接線決定，
+ * 所以這裡只覆蓋 compatible，不寫死中斷號碼。
+ * （Block Design 加了 axi_timer / xlconcat 後，btnled 不一定在 IRQ_F2P[0]。）
+ * 產生的節點可在 components/plnx_workspace/device-tree/device-tree/pl.dtsi 查看。 */
 &btnled_ip_0 {
     compatible = "ego,btnled";
-    interrupt-parent = <&intc>;
-    interrupts = <0 29 4>;
 };
