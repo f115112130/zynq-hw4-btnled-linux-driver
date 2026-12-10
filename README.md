@@ -77,7 +77,7 @@ Vivado 的設定截圖（ZYNQ7 Processing System → MIO Configuration / DDR Con
 | 檔案 | 說明 |
 |---|---|
 | [`driver/btnled.c`](driver/btnled.c) | Kernel module：platform driver，建立 `/dev/btnled`（misc device），中斷 + wait queue |
-| [`app/btnapp.c`](app/btnapp.c) | 使用者程式：`btnapp` 等按鈕；`btnapp 0xFF` 直接寫 LED |
+| [`app/btnapp.c`](app/btnapp.c) | 使用者程式：`btnapp` 等按鈕；`btnapp 0xFF` 直接寫 LED；`btnapp 0x0F -w` 先寫 LED 再等按鈕（LED 從 0x0F 往上加） |
 | [`device-tree/system-user.dtsi`](device-tree/system-user.dtsi) | 覆寫 btnled_ip_0 節點 |
 | [`scripts/add_to_petalinux.sh`](scripts/add_to_petalinux.sh) | 把以上檔案加進 HW3 的 PetaLinux 專案並 build |
 
@@ -152,6 +152,7 @@ ls -l /dev/btnled                 # crw-rw-rw- ... /dev/btnled
 cat /proc/interrupts | grep btnled
 btnapp 0xFF                       # write：LED 全亮
 btnapp 0x00                       # write：LED 全暗
+btnapp 0x0F -w                    # 先寫 LED = 0x0F，再等按鈕；每按一次 LED +1（0x10、0x11…）
 btnapp                            # read：按按鈕 → Interrupt : N，LED 顯示 N；Ctrl+C 結束
 cat /proc/interrupts | grep btnled   # 中斷次數應該增加
 ifconfig -a                       # 確認 Ethernet（eth0）
