@@ -158,7 +158,39 @@ Waiting for button... (Ctrl+C to quit)
 | read | 停在 `Waiting for button...` | `read()` 正確阻塞等待中斷（QEMU 無按鈕） |
 
 ### 測試結果：實機
-<!-- TODO：補上實機 btnapp 按鈕輸出、/proc/interrupts 次數增加、LED 照片或影片 -->
+2026/12/10 用**自己 build 的 BOOT.BIN**（FSBL + bitstream + U-Boot）與 image.ub 從 SD 卡開機成功：
+
+```
+U-Boot 2018.01 (Dec 08 2026 - 02:15:50 +0000) Xilinx Zynq ZC702
+DRAM:  ECC disabled 1 GiB
+MMC:   mmc@e0100000: 0 (SD)
+```
+
+PS 設定正確（DDR 1 GiB、SD 0 可讀），FSBL 有載入 bitstream（`FPGA Done !`）。
+
+按按鈕後的中斷計數（btnled 接在 IRQ_F2P[0] = GIC 61，level high）：
+```
+root@hw3_linux:~# cat /proc/interrupts | grep btnled
+ 45:         44          0     GIC-0  61 Level     btnled
+```
+
+Ethernet（PS Ethernet 0）也正常出現：
+```
+root@hw3_linux:~# ifconfig -a
+eth0      Link encap:Ethernet  HWaddr 72:8E:CB:B9:A7:3E
+          UP BROADCAST MULTICAST  MTU:1500  Metric:1
+          Interrupt:26 Base address:0xb000
+```
+
+<!-- TODO：補上 dmesg | grep btnled、btnapp 按鈕輸出（Interrupt : N）截圖，以及按按鈕時 LED 的照片或影片 -->
+
+> 目前 U-Boot 停在 `No boot method defined!!!`，所以先在 `Zynq>` 手動開機：
+> ```
+> mmcinfo
+> fatload mmc 0 0x10000000 image.ub
+> bootm 0x10000000
+> ```
+> 推測原因：hw3_linux 專案是在 PS 還沒開 SD 0 時建立的，開機映像檔的儲存位置沒有自動改成 SD 卡（見問題表）。
 
 ## 遇到的問題與解決方法
 
@@ -171,6 +203,8 @@ Waiting for button... (Ctrl+C to quit)
 | 5 | `/media/sf_vmshare` Permission denied | 使用者不在 `vboxsf` 群組 | 先用 `sudo cp`，再 `sudo chown -R tim:tim project-spec/`；長期解法 `sudo usermod -aG vboxsf tim` |
 | 6 | 加入 driver 後能否用 QEMU 測？ | QEMU 沒有 PL 硬體 | 只能驗證載入、`/dev/btnled`、write；按鈕中斷與 LED 必須實機測 |
 | 7 | 如何確認 driver 真的進了映像檔 | — | `tar tzf images/linux/rootfs.tar.gz \| grep btnled`；`dtc -I dtb -O dts images/linux/system.dtb \| grep -A3 btnled_ip@` |
+| 8 | 自己的 BOOT.BIN 開機後停在 U-Boot：`No boot method defined!!!` | 推測：hw3_linux 專案建立時 PS 沒開 SD 0，PetaLinux 的開機映像儲存位置沒有設成 SD | 先在 U-Boot 手動 `fatload mmc 0 0x10000000 image.ub; bootm 0x10000000`；之後用 petalinux-config 把 image storage media 改為 primary sd |
+| 9 | Block Design 加了 axi_timer / xlconcat | 中斷號碼可能改變 | device tree 不寫死 interrupts，改用 PetaLinux 自動產生的值（btnled 仍為 IRQ_F2P[0]） |
 
 ## 參考資料
 - Xilinx Embedded Design Tutorials 2021.1, Zynq-7000 Example 12: Device Driver Development（架構參考）
