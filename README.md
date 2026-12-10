@@ -158,17 +158,7 @@ ifconfig -a                       # 確認 Ethernet（eth0）
 ```
 沒有自動載入時先 `modprobe btnled`。
 
-### 4. 讓 U-Boot 自動開機進 Linux（待完成）
-`hw3_linux` 專案建立時 PS 還沒開 SD 0，推測當時「開機映像檔從哪裡讀」被設成其他儲存裝置，之後匯入新硬體也沒有自動改成 SD 卡，所以 U-Boot 不知道要從哪裡載入 Linux。
-
-先查目前的設定：
-```bash
-source ~/petalinux/2018.3/settings.sh
-cd ~/hw3_linux
-grep -i "sd\|flash" project-spec/configs/config | grep -i "media\|select\|storage"
-```
-預計在 `petalinux-config` 把開機映像檔的儲存位置（image storage media）改成 **primary sd**，再重新 build U-Boot 並打包 `BOOT.BIN`。
-<!-- TODO：確認設定項目與結果後更新 -->
+> 註：U-Boot 不會自動開機（`No boot method defined!!!`），本作業採用上面第 2 步的手動開機，不影響 driver 測試結果。
 
 ### 測試結果：QEMU（已完成）
 QEMU 只模擬 PS 端，沒有 PL 硬體，因此可驗證 driver 載入、device tree 對應、裝置檔與 open / write / read 流程；按鈕中斷與 LED 需實機驗證。完整紀錄見 [`docs/qemu_driver_test.txt`](docs/qemu_driver_test.txt)。
@@ -265,7 +255,7 @@ btnled: Interrupt : 9 (btn=0x2)
 | 5 | `/media/sf_vmshare` Permission denied | 使用者不在 `vboxsf` 群組 | 先用 `sudo cp`，再 `sudo chown -R tim:tim project-spec/`；長期解法 `sudo usermod -aG vboxsf tim` |
 | 6 | 加入 driver 後能否用 QEMU 測？ | QEMU 沒有 PL 硬體 | 只能驗證載入、`/dev/btnled`、write；按鈕中斷與 LED 必須實機測 |
 | 7 | 如何確認 driver 真的進了映像檔 | — | `tar tzf images/linux/rootfs.tar.gz \| grep btnled`；`dtc -I dtb -O dts images/linux/system.dtb \| grep -A3 btnled_ip@` |
-| 8 | 自己的 BOOT.BIN 開機後停在 U-Boot：`No boot method defined!!!` | 推測：hw3_linux 專案建立時 PS 沒開 SD 0，PetaLinux 的開機映像儲存位置沒有設成 SD | 先在 U-Boot 手動 `fatload mmc 0 0x10000000 image.ub; bootm 0x10000000`；之後用 petalinux-config 把 image storage media 改為 primary sd |
+| 8 | 自己的 BOOT.BIN 開機後停在 U-Boot：`No boot method defined!!!` | 推測：hw3_linux 專案建立時 PS 沒開 SD 0，PetaLinux 的開機映像儲存位置沒有設成 SD | 先在 U-Boot 手動 `fatload mmc 0 0x10000000 image.ub; bootm 0x10000000`；本作業採手動開機 |
 | 9 | Block Design 加了 axi_timer / xlconcat | 中斷號碼可能改變 | device tree 不寫死 interrupts，改用 PetaLinux 自動產生的值（btnled 仍為 IRQ_F2P[0]） |
 
 ## 參考資料
