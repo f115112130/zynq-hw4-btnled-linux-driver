@@ -122,15 +122,53 @@ $ tar tzf images/linux/rootfs.tar.gz | grep -E "btnled|btnapp"
 ```
 
 ## 測試方法（實機）
+
+### 1. 準備 SD 卡
+把 `~/hw3_linux/images/linux/` 的 `BOOT.BIN`、`image.ub` 複製到 SD 卡第一個分割區（FAT）：
+```bash
+sudo cp ~/hw3_linux/images/linux/{BOOT.BIN,image.ub} /media/sf_vmshare/   # 再從 Windows D:\vmshare 複製到 SD 卡
+```
+板子跳線設為 SD 開機（SW8：上上下下上上），PuTTY 選 COM6、115200，接著上電。
+
+### 2. 開機進 Linux（目前需要在 U-Boot 手動開機）
+U-Boot 印出 `No boot method defined!!!` 並停在 `Zynq>` 時，逐行輸入：
+```
+mmcinfo
+fatload mmc 0 0x10000000 image.ub
+bootm 0x10000000
+```
+正常情況：
+- `fatload` 印出 `10002688 bytes read`
+- `bootm` 之後開始出現 Linux 開機訊息
+- 出現 `login:`，帳號、密碼都是 `root`
+
+> `Zynq>` 是 U-Boot，不能下 Linux 指令；看到 `root@hw3_linux:~#` 才是 Linux。
+
+### 3. 在 Linux 測試 driver
 ```sh
+uname -a
 dmesg | grep btnled               # btnled ready: /dev/btnled, base 0x43c00000, irq XX
 ls -l /dev/btnled                 # crw-rw-rw- ... /dev/btnled
 cat /proc/interrupts | grep btnled
 btnapp 0xFF                       # write：LED 全亮
 btnapp 0x00                       # write：LED 全暗
-btnapp                            # read：按按鈕 → Interrupt : N，LED 顯示 N
+btnapp                            # read：按按鈕 → Interrupt : N，LED 顯示 N；Ctrl+C 結束
+cat /proc/interrupts | grep btnled   # 中斷次數應該增加
+ifconfig -a                       # 確認 Ethernet（eth0）
 ```
 沒有自動載入時先 `modprobe btnled`。
+
+### 4. 讓 U-Boot 自動開機進 Linux（待完成）
+`hw3_linux` 專案建立時 PS 還沒開 SD 0，推測當時「開機映像檔從哪裡讀」被設成其他儲存裝置，之後匯入新硬體也沒有自動改成 SD 卡，所以 U-Boot 不知道要從哪裡載入 Linux。
+
+先查目前的設定：
+```bash
+source ~/petalinux/2018.3/settings.sh
+cd ~/hw3_linux
+grep -i "sd\|flash" project-spec/configs/config | grep -i "media\|select\|storage"
+```
+預計在 `petalinux-config` 把開機映像檔的儲存位置（image storage media）改成 **primary sd**，再重新 build U-Boot 並打包 `BOOT.BIN`。
+<!-- TODO：確認設定項目與結果後更新 -->
 
 ### 測試結果：QEMU（已完成）
 QEMU 只模擬 PS 端，沒有 PL 硬體，因此可驗證 driver 載入、device tree 對應、裝置檔與 open / write / read 流程；按鈕中斷與 LED 需實機驗證。完整紀錄見 [`docs/qemu_driver_test.txt`](docs/qemu_driver_test.txt)。
@@ -182,7 +220,13 @@ eth0      Link encap:Ethernet  HWaddr 72:8E:CB:B9:A7:3E
           Interrupt:26 Base address:0xb000
 ```
 
-<!-- TODO：補上 dmesg | grep btnled、btnapp 按鈕輸出（Interrupt : N）截圖，以及按按鈕時 LED 的照片或影片 -->
+執行 `btnapp` 後按按鈕：kernel（`btnled: Interrupt : N (btn=...)`）和 app（`Interrupt : N (btn = ...)`）都收到中斷，次數持續增加，`btn` 值對應按下的按鈕：
+
+![btnapp 實機輸出](docs/btnapp_board.png)
+
+按按鈕時 LED 顯示中斷次數（完整影片：[`docs/demo.mp4`](docs/demo.mp4)）：
+
+![實機展示](docs/demo.gif)
 
 > 目前 U-Boot 停在 `No boot method defined!!!`，所以先在 `Zynq>` 手動開機：
 > ```
