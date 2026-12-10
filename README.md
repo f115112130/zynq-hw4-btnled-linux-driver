@@ -159,29 +159,63 @@ ifconfig -a                       # 確認 Ethernet（eth0）
 ```
 沒有自動載入時先 `modprobe btnled`。
 
-### 用 .ko 檔手動掛載 driver（insmod）
-`btnled.ko` 開機時會自動載入；示範手動掛載時，先卸載再用 `insmod` 指定 .ko 檔：
+### 用 .ko 檔重新掛載 driver（rmmod → insmod）
+`btnled.ko` 開機時會自動載入。示範手動掛載時，依序：查看 .ko 位置 → 卸載 → 用 .ko 檔掛載 → 確認。
+
+**1. 查看 .ko 檔在哪裡**
 ```sh
-rmmod btnled                                               # 卸載開機自動載入的 driver
-ls -l /dev/btnled                                          # No such file or directory
-insmod /lib/modules/4.14.0-xilinx-v2018.3/extra/btnled.ko  # 用 .ko 檔掛載（等同 /lib/modules/$(uname -r)/extra/btnled.ko）
+ls -l /lib/modules/$(uname -r)/extra/
+```
+```
+-rw-r--r--    1 root     root         10392 Dec  8 01:53 btnled.ko
+```
+路徑為 `/lib/modules/4.14.0-xilinx-v2018.3/extra/btnled.ko`：
+- `/lib/modules/`：Linux 放 kernel 模組的固定位置
+- `4.14.0-xilinx-v2018.3`：kernel 版本（`uname -r`）
+- `extra/`：另外編譯、不屬於 kernel 本身的模組
+
+**2. 卸載 driver**
+```sh
+rmmod btnled
+lsmod | grep btnled        # 沒有輸出
+ls -l /dev/btnled          # ls: /dev/btnled: No such file or directory
+```
+
+**3. 用 .ko 檔掛載 driver**
+```sh
+insmod /lib/modules/4.14.0-xilinx-v2018.3/extra/btnled.ko
+```
+（也可寫成 `insmod /lib/modules/$(uname -r)/extra/btnled.ko`）
+
+**4. 確認**
+```sh
 lsmod | grep btnled
 dmesg | tail -3
 ls -l /dev/btnled
 btnapp
 ```
+
 實機結果：
 ```
+root@hw3_linux:~# ls -l /dev/btnled
+ls: /dev/btnled: No such file or directory
 root@hw3_linux:~# insmod /lib/modules/4.14.0-xilinx-v2018.3/extra/btnled.ko
 btnled 43c00000.btnled_ip: btnled ready: /dev/btnled, base 0x43c00000, irq 45
 root@hw3_linux:~# lsmod | grep btnled
 btnled 16384 0 - Live 0xbf018000 (O)
+root@hw3_linux:~# dmesg | tail -3
+btnled: Interrupt : 33 (btn=0x4)
+btnled: Interrupt : 34 (btn=0x4)
+btnled 43c00000.btnled_ip: btnled ready: /dev/btnled, base 0x43c00000, irq 45
 root@hw3_linux:~# ls -l /dev/btnled
 crw-rw-rw-    1 root     root       10,  58 Dec  8 04:15 /dev/btnled
 root@hw3_linux:~# btnapp
 Waiting for button... (Ctrl+C to quit)
 ```
-`insmod` 要給 .ko 檔的完整路徑；`modprobe btnled` 只給模組名稱，會自己到 `/lib/modules` 找。重新掛載後 driver 的中斷次數從 1 重新開始（`/proc/interrupts` 的統計要重開機才會歸零）。
+- `insmod` 後立刻印出 `btnled ready`：probe 成功，取得位址 0x43c00000 與 irq 45（Linux 的 IRQ 編號，對應 GIC 61）。
+- `dmesg` 裡的 `Interrupt : 33、34` 是卸載前的舊紀錄；重新掛載後 driver 的中斷次數從 1 重新開始（`/proc/interrupts` 的統計要重開機才會歸零）。
+- `insmod` 要給 .ko 檔的完整路徑；`modprobe btnled` 只給模組名稱，會自己到 `/lib/modules` 找。
+- `btnapp` 是使用者程式，不是模組，不能 `rmmod`。
 
 > 註：U-Boot 不會自動開機（`No boot method defined!!!`），本作業採用上面第 2 步的手動開機，不影響 driver 測試結果。
 
