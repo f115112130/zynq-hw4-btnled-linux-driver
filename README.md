@@ -159,6 +159,30 @@ ifconfig -a                       # 確認 Ethernet（eth0）
 ```
 沒有自動載入時先 `modprobe btnled`。
 
+### 用 .ko 檔手動掛載 driver（insmod）
+`btnled.ko` 開機時會自動載入；示範手動掛載時，先卸載再用 `insmod` 指定 .ko 檔：
+```sh
+rmmod btnled                                               # 卸載開機自動載入的 driver
+ls -l /dev/btnled                                          # No such file or directory
+insmod /lib/modules/4.14.0-xilinx-v2018.3/extra/btnled.ko  # 用 .ko 檔掛載（等同 /lib/modules/$(uname -r)/extra/btnled.ko）
+lsmod | grep btnled
+dmesg | tail -3
+ls -l /dev/btnled
+btnapp
+```
+實機結果：
+```
+root@hw3_linux:~# insmod /lib/modules/4.14.0-xilinx-v2018.3/extra/btnled.ko
+btnled 43c00000.btnled_ip: btnled ready: /dev/btnled, base 0x43c00000, irq 45
+root@hw3_linux:~# lsmod | grep btnled
+btnled 16384 0 - Live 0xbf018000 (O)
+root@hw3_linux:~# ls -l /dev/btnled
+crw-rw-rw-    1 root     root       10,  58 Dec  8 04:15 /dev/btnled
+root@hw3_linux:~# btnapp
+Waiting for button... (Ctrl+C to quit)
+```
+`insmod` 要給 .ko 檔的完整路徑；`modprobe btnled` 只給模組名稱，會自己到 `/lib/modules` 找。重新掛載後 driver 的中斷次數從 1 重新開始（`/proc/interrupts` 的統計要重開機才會歸零）。
+
 > 註：U-Boot 不會自動開機（`No boot method defined!!!`），本作業採用上面第 2 步的手動開機，不影響 driver 測試結果。
 
 ### 測試結果：QEMU（已完成）
