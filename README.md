@@ -220,6 +220,24 @@ eth0      Link encap:Ethernet  HWaddr 72:8E:CB:B9:A7:3E
           Interrupt:26 Base address:0xb000
 ```
 
+Driver 載入狀態：`btnled.ko` 位於 `/lib/modules/4.14.0-xilinx-v2018.3/extra/`，開機時自動載入（`lsmod`：`btnled 16384 0 - Live`），probe 成功並取得 `base 0x43c00000、irq 45`（Linux 的 IRQ 編號，對應 GIC 61）：
+```
+root@hw3_linux:~# lsmod | grep btnled
+btnled 16384 0 - Live 0xbf008000 (O)
+root@hw3_linux:~# dmesg | grep btnled
+btnled: loading out-of-tree module taints kernel.
+btnled 43c00000.btnled_ip: btnled ready: /dev/btnled, base 0x43c00000, irq 45
+btnled: Interrupt : 1 (btn=0x4)
+btnled: Interrupt : 2 (btn=0x4)
+...
+btnled: Interrupt : 9 (btn=0x2)
+```
+（`loading out-of-tree module taints kernel` 是因為模組不在 kernel 原始碼樹內編譯，屬正常訊息。板子的 BusyBox 沒有 `modinfo` 指令。）
+
+| `.ko` 位置與 `lsmod` | `dmesg` 中斷紀錄 |
+|---|---|
+| ![ko](docs/board_ko_info.png) | ![dmesg](docs/board_dmesg.png) |
+
 執行 `btnapp` 後按按鈕：kernel（`btnled: Interrupt : N (btn=...)`）和 app（`Interrupt : N (btn = ...)`）都收到中斷，次數持續增加，`btn` 值對應按下的按鈕：
 
 ![btnapp 實機輸出](docs/btnapp_board.png)
