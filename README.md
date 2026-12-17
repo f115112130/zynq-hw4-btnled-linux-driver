@@ -217,6 +217,51 @@ Waiting for button... (Ctrl+C to quit)
 - `insmod` 要給 .ko 檔的完整路徑；`modprobe btnled` 只給模組名稱，會自己到 `/lib/modules` 找。
 - `btnapp` 是使用者程式，不是模組，不能 `rmmod`。
 
+### 卸載所有驅動模組再載回
+`lsmod` 列出目前載入的模組（第一行 `Tainted: G` 是 kernel 狀態標記，不是模組）：
+```
+root@hw3_linux:~# lsmod
+    Tainted: G
+btnled 16384 0 - Live 0xbf020000 (O)
+uio_pdrv_genirq 16384 0 - Live 0xbf000000
+```
+| 模組 | 說明 |
+|---|---|
+| `btnled` | 本作業的按鈕 / LED driver（`(O)` = out-of-tree，另外編譯的模組） |
+| `uio_pdrv_genirq` | PetaLinux 預設載入的通用 UIO driver |
+
+SD 卡、UART、Ethernet 等 driver 直接編在 kernel 內（built-in），不是 .ko 模組，不會出現在 `lsmod`，也不能卸載。
+
+**卸載全部模組**（`btnapp` 若還在執行要先 Ctrl+C，否則 `rmmod btnled` 會顯示 in use）：
+```sh
+rmmod btnled
+rmmod uio_pdrv_genirq
+lsmod
+ls -l /dev/btnled
+```
+實機結果：兩個模組都卸載，`lsmod` 只剩 `Tainted: G`，`/dev/btnled` 消失：
+```
+root@hw3_linux:~# rmmod btnled
+root@hw3_linux:~# rmmod uio_pdrv_genirq
+root@hw3_linux:~# lsmod
+    Tainted: G
+root@hw3_linux:~# ls -l /dev/btnled
+ls: /dev/btnled: No such file or directory
+```
+
+**全部載回**（系統模組用 `modprobe` 給名稱；btnled 用 `insmod` 指定 .ko 檔）：
+```sh
+modprobe uio_pdrv_genirq
+insmod /lib/modules/$(uname -r)/extra/btnled.ko
+lsmod                      # 再次出現 btnled 與 uio_pdrv_genirq
+dmesg | tail -2            # btnled ready: /dev/btnled, base 0x43c00000, irq 45
+btnapp                     # 按按鈕 → Interrupt : 1 開始
+```
+
+| 卸載前 `lsmod` | 卸載全部模組後 |
+|---|---|
+| ![lsmod](docs/board_lsmod_all.png) | ![rmmod](docs/board_rmmod_all.png) |
+
 > 註：U-Boot 不會自動開機（`No boot method defined!!!`），本作業採用上面第 2 步的手動開機，不影響 driver 測試結果。
 
 ### 測試結果：QEMU（已完成）
